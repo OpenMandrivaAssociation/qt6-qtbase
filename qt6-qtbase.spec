@@ -6,7 +6,7 @@
 %endif
 
 Name:		qt6-qtbase
-Version:	6.12.0
+Version:	6.12.1
 %if 0%{?snapshot:1}
 # "git archive"-d from "dev" branch of git://code.qt.io/qt/qtbase.git
 Source:		qtbase-%{snapshot}.tar.zst
@@ -18,7 +18,7 @@ Source100:	macros.qt6
 %{load:%{S:100}}
 # Extra PGO trainer: chained QByteArray case conversion + typical QSet ops
 Source101:	pgo-train-containers.cpp
-Release:	%{?beta:0.%{beta}.}%{?snapshot:0.%{snapshot}.}6
+Release:	%{?beta:0.%{beta}.}%{?snapshot:0.%{snapshot}.}1
 Group:		System/Libraries
 Summary:	Version %{qtmajor} of the Qt framework
 BuildRequires:	cmake
@@ -86,39 +86,11 @@ qtbase-6.2.0-aarch64-buildfix.patch
 #aarch64-qhash-fix-build-with-gcc.patch
 # Automatically detect whether or not the arcan QPA should be used
 0001-Use-arcan-platform-plugin-by-default.diff
-# QTBUG-150280: do not mark the Wayland touchpad as PixelScroll.
-# Mice are attributed to that device too, which makes widget scrolling
-# slow and breaks QTabBar. https://codereview.qt-project.org/c/qt/qtbase/+/778943
-# 6.12: ddf0f49dc949
-qtbase-6.12.0-wayland-revert-touchpad-pixelscroll.patch
-# QTBUG-150279: a failed QRhiVulkan::beginFrame() must still notify endFrame.
-# 6.12: c68e1fc11dd8
-qtbase-6.12.0-vulkan-endframe-on-beginframe-failure.patch
-# KDE bug 525054: anchor a parentless Wayland popup to the top left of its
-# 1px anchor rect, so a resize does not walk it one pixel to the right.
-# 6.12: a7fceb1150ed
-qtbase-6.12.0-wayland-popup-resize-anchor.patch
-# CVE-2026-105924: converting a CBOR URL tag that wraps an empty
-# definite-length string to JSON dereferenced a null ByteData pointer.
-# 6.12: a2cd9d2a7057 (9e9988ee57c0), QTBUG-149841
-qtbase-6.12.0-cve-2026-105924.patch
 # QTBUG-128874: hint FreeType glyphs at the size they have on the device.
 # With fontconfig, a device pixel ratio no longer forces HintNone; glyphs
 # are hinted vertically instead. QT_DISABLE_DPR_FONT_HINTING=1 restores
 # the old DPR behavior. dev: cab30cd3dba7 (not in the 6.12 branch)
 qtbase-6.12.0-freetype-hint-at-device-size.patch
-# CVE-2026-116337 / QTBUG-150779: readHeader() accumulated the response
-# header block with no size check until the block ended, so a server that
-# never terminates it could exhaust memory. Apply this before the status
-# line patch; that patch's test expects headerSizeLimit().
-# 6.12: aac1d303c032 (89bceafa2016)
-# https://codereview.qt-project.org/c/qt/qtbase/+/777191
-qtbase-6.12.0-cve-2026-116337-header-limit.patch
-# CVE-2026-116337 / QTBUG-150779: the HTTP status line was buffered with
-# no length limit. Reject it once it can no longer be a valid status line.
-# 6.12: f78a3740281d (e4b130879d7d)
-# https://codereview.qt-project.org/c/qt/qtbase/+/777902
-qtbase-6.12.0-cve-2026-116337-status-line.patch
 
 %description
 Version %{qtmajor} of the Qt framework
@@ -180,6 +152,12 @@ Provides: cmake(Qt6KmsSupportPrivatePrivate) = %{EVRD}
 %define extra_devel_reqprov_OpenGLWidgets \
 Provides: cmake(Qt6OpenGLWidgetsPrivate) = %{EVRD}
 
+# The xcb platform plugin used to ship in this package. Keep it installed
+# by default, but as a weak dependency so it can be removed for a
+# Wayland-only system or replaced with qxlibre.
+%define extra_reqprov_Gui \
+Recommends: %{name}-xcb = %{EVRD}
+
 %define extra_devel_reqprov_Gui \
 Requires: cmake(Qt6DBus) \
 Requires: pkgconfig(egl) \
@@ -197,10 +175,6 @@ Requires: cmake(Qt6Gui)
 %{_qtdir}/plugins/egldeviceintegrations/libqeglfs-emu-integration.so \
 %{_qtdir}/plugins/egldeviceintegrations/libqeglfs-kms-egldevice-integration.so \
 %{_qtdir}/plugins/egldeviceintegrations/libqeglfs-kms-integration.so \
-%{_qtdir}/plugins/egldeviceintegrations/libqeglfs-x11-integration.so \
-%dir %{_qtdir}/plugins/xcbglintegrations \
-%{_qtdir}/plugins/xcbglintegrations/libqxcb-egl-integration.so \
-%{_qtdir}/plugins/xcbglintegrations/libqxcb-glx-integration.so\
 %dir %{_qtdir}/plugins/generic \
 %{_qtdir}/plugins/generic/libqevdevkeyboardplugin.so \
 %{_qtdir}/plugins/generic/libqevdevmouseplugin.so \
@@ -223,7 +197,6 @@ Requires: cmake(Qt6Gui)
 %{_qtdir}/plugins/platforms/libqoffscreen.so \
 %{_qtdir}/plugins/platforms/libqvkkhrdisplay.so \
 %{_qtdir}/plugins/platforms/libqvnc.so \
-%{_qtdir}/plugins/platforms/libqxcb.so \
 %dir %{_qtdir}/plugins/platformthemes \
 %{_qtdir}/plugins/platformthemes/libqxdgdesktopportal.so
 
@@ -381,6 +354,27 @@ Documentation for the Qt %{qtmajor} framework
 
 %files examples
 %{_qtdir}/examples
+
+%package xcb
+Summary: X11 platform plugin for Qt %{qtmajor}
+Group: System/Libraries
+Requires: %{mklibname Qt%{qtmajor}Gui} = %{EVRD}
+
+%description xcb
+The xcb platform plugin, the xcb GL integrations, and the eglfs X11
+integration. Qt uses the xcb plugin to open windows on X11.
+
+The Qt Gui library recommends this package, so a normal install still
+gets X11. Remove it for a Wayland-only setup, or to run on X11 through
+qxlibre instead. The two plugins can be installed together; select one
+with QT_QPA_PLATFORM.
+
+%files xcb
+%dir %{_qtdir}/plugins/xcbglintegrations
+%{_qtdir}/plugins/xcbglintegrations/libqxcb-egl-integration.so
+%{_qtdir}/plugins/xcbglintegrations/libqxcb-glx-integration.so
+%{_qtdir}/plugins/platforms/libqxcb.so
+%{_qtdir}/plugins/egldeviceintegrations/libqeglfs-x11-integration.so
 
 %package theme-gtk3
 Summary: GTK3 Theme for Qt %{qtmajor}
