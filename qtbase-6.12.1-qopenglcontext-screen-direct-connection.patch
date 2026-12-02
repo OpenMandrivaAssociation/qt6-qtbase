@@ -1,0 +1,31 @@
+QOpenGLContext lives on the Qt Quick render thread, but QScreen is
+destroyed on the gui thread. The destroyed() connection was
+Qt::AutoConnection, so _q_screenDestroyed was queued and ran only after
+the QScreen had been freed and its memory reused.
+
+That killed kwi: an HDMI unplug/replug made the Wayland client drop
+every output, install a placeholder screen, then delete screens while
+the render thread was still inside QObject::connect() on a QScreen
+pointer. Deliver the slot directly, in the QScreen destructor, before
+that memory goes away and before the next output change.
+
+diff --git a/src/gui/kernel/qopenglcontext.cpp b/src/gui/kernel/qopenglcontext.cpp
+--- a/src/gui/kernel/qopenglcontext.cpp
++++ b/src/gui/kernel/qopenglcontext.cpp
+@@ -343,8 +343,14 @@
+     d->screen = screen;
+     if (!d->screen)
+         d->screen = QGuiApplication::primaryScreen();
+-    if (d->screen)
+-        connect(d->screen, SIGNAL(destroyed(QObject*)), this, SLOT(_q_screenDestroyed(QObject*)));
++    if (d->screen) {
++        // Direct, not Auto: this context often belongs to the render thread.
++        // A queued slot runs after ~QScreen has returned the object to the
++        // allocator, and setScreen() then connects to a dangling QScreen while
++        // the gui thread is still tearing Wayland outputs down.
++        connect(d->screen, SIGNAL(destroyed(QObject*)), this,
++                SLOT(_q_screenDestroyed(QObject*)), Qt::DirectConnection);
++    }
+ }
+ 
+ void QOpenGLContextPrivate::_q_screenDestroyed(QObject *object)

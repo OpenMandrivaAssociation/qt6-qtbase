@@ -18,7 +18,7 @@ Source100:	macros.qt6
 %{load:%{S:100}}
 # Extra PGO trainer: chained QByteArray case conversion + typical QSet ops
 Source101:	pgo-train-containers.cpp
-Release:	%{?beta:0.%{beta}.}%{?snapshot:0.%{snapshot}.}1
+Release:	%{?beta:0.%{beta}.}%{?snapshot:0.%{snapshot}.}2
 Group:		System/Libraries
 Summary:	Version %{qtmajor} of the Qt framework
 BuildRequires:	cmake
@@ -91,6 +91,11 @@ qtbase-6.2.0-aarch64-buildfix.patch
 # are hinted vertically instead. QT_DISABLE_DPR_FONT_HINTING=1 restores
 # the old DPR behavior. dev: cab30cd3dba7 (not in the 6.12 branch)
 qtbase-6.12.0-freetype-hint-at-device-size.patch
+# QOpenGLContext::setScreen followed QScreen::destroyed with AutoConnection.
+# The context lives on the Qt Quick render thread, so the slot ran after the
+# QScreen was freed. kwi segfaulted in QObject::connect during an HDMI hotplug
+# that removed every Wayland output. Keep the handler on the screen's thread.
+qtbase-6.12.1-qopenglcontext-screen-direct-connection.patch
 
 %description
 Version %{qtmajor} of the Qt framework
